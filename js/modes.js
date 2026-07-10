@@ -115,15 +115,12 @@ function multiQ() {
 function melodyQ() {
   const whites = [60, 62, 64, 65, 67, 69, 71, 72];
   const len = 4;
-  const seq = [60]; // 으뜸음에서 시작
+  const seq = [pick(whites)]; // 시작음 랜덤
   for (let i = 1; i < len; i++) {
-    const cur = seq[i - 1];
-    const idx = whites.indexOf(cur);
-    // 인접 음정 위주로 자연스러운 선율
-    const step = pick([-2, -1, -1, 1, 1, 2]);
-    let ni = Math.min(whites.length - 1, Math.max(0, idx + step));
-    if (ni === idx) ni = idx + (idx < whites.length - 1 ? 1 : -1);
-    seq.push(whites[ni]);
+    const idx = whites.indexOf(seq[i - 1]);
+    // 현재 음에서 ±1~2도, 범위 안 후보 중 균등 선택 (가장자리 편향 없음)
+    const cands = [-2, -1, 1, 2].map(d => idx + d).filter(n => n >= 0 && n < whites.length);
+    seq.push(whites[pick(cands)]);
   }
   const play = () => playSequence(seq, { gap: 0.6, dur: 0.85 });
   return {
