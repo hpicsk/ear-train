@@ -129,6 +129,71 @@ function melodyQ() {
   };
 }
 
+// ── 조성 확립용 카덴차 (여러 모드 공용) ─────────────────
+const MAJOR_STEPS = [0, 2, 4, 5, 7, 9, 11];   // 장음계 음도별 반음
+const SOLFA = ['도', '레', '미', '파', '솔', '라', '시'];
+const CADENCE = [0, 3, 4, 0];                 // I–IV–V–I 로 조 잡기
+const CAD_GAP = 0.5, CAD_DUR = 0.46;
+const TARGET_WHEN = CADENCE.length * CAD_GAP + 0.3; // 카덴차 뒤 목표 재생 시점
+
+// ── 상대음감: 계이름(음도) 듣기 ─────────────────────────
+function degreeQ() {
+  const keyRoot = randInt(50, 57);            // 조 랜덤
+  const deg = randInt(0, 6);
+  const cadence = CADENCE.map(d => diatonicTriad(d).map(n => n + keyRoot));
+  const target = keyRoot + 12 + MAJOR_STEPS[deg];
+  const play = () => {
+    playProgression(cadence, { chordDur: CAD_DUR, gap: CAD_GAP });
+    playChord([target], { dur: 1.5, when: TARGET_WHEN });
+  };
+  return {
+    answerType: 'choices', play, playAnswer: play,
+    choices: SOLFA.map((_, i) => ({ id: i, label: `${i + 1}도` })),
+    correctId: deg,
+    reveal: `${deg + 1}도 (${SOLFA[deg]})`,
+  };
+}
+
+// ── 화성: 코드 기능 듣기 ────────────────────────────────
+const DIATONIC_FUNCS = [
+  { deg: 0, roman: 'I' },
+  { deg: 1, roman: 'ii' },
+  { deg: 3, roman: 'IV' },
+  { deg: 4, roman: 'V' },
+  { deg: 5, roman: 'vi' },
+];
+function chordFuncQ() {
+  const keyRoot = randInt(48, 55);
+  const f = pick(DIATONIC_FUNCS);
+  const cadence = CADENCE.map(d => diatonicTriad(d).map(n => n + keyRoot));
+  const target = diatonicTriad(f.deg).map(n => n + keyRoot);
+  const play = () => {
+    playProgression(cadence, { chordDur: CAD_DUR, gap: CAD_GAP });
+    playChord(target, { dur: 1.7, when: TARGET_WHEN });
+  };
+  return {
+    answerType: 'choices', play, playAnswer: play,
+    choices: DIATONIC_FUNCS.map(x => ({ id: x.deg, label: x.roman })),
+    correctId: f.deg,
+    reveal: `${f.roman} · ${f.deg + 1}도 화음`,
+  };
+}
+
+// ── 화성: 근음 찾기 (전위 포함) ─────────────────────────
+function rootQ() {
+  const type = pick(['major', 'minor']);
+  const rootMidi = randInt(60, 71);           // 근음 = 답 옥타브 안 (음이름 1개씩)
+  const inv = randInt(0, 2);                  // 전위 랜덤 → 근음이 최저음 아님
+  const voiced = CHORDS[type].intervals
+    .map((iv, i) => rootMidi + iv + (i < inv ? 12 : 0))
+    .sort((a, b) => a - b);
+  const play = () => playChord(voiced, { dur: 1.9 });
+  return {
+    answerType: 'note', play, playAnswer: play,
+    range: [60, 71], correctMidi: rootMidi, revealMidis: [rootMidi],
+  };
+}
+
 // ── 커리큘럼 ────────────────────────────────────────────
 export const TIERS = [
   { id: 't1', name: '입문' },
@@ -149,6 +214,8 @@ export const MODES = [
     subtitle: '동시에 울리는 두 음', next: () => intervalQ(INTERVALS.map(i => i.semitones), { harmonic: true }) },
   { id: 'triad-all', tier: 't2', icon: '🎼', title: '3화음 · 4종',
     subtitle: '장·단·감·증', next: () => chordQ(['major', 'minor', 'diminished', 'augmented']) },
+  { id: 'degree', tier: 't2', icon: '🧭', title: '계이름 듣기',
+    subtitle: '조 안에서 음도(1~7) 찾기', next: () => degreeQ() },
 
   { id: 'seventh', tier: 't3', icon: '7️⃣', title: '7화음',
     subtitle: 'maj7·7·m7·m7♭5·dim7', next: () => chordQ(['maj7', 'dom7', 'min7', 'm7b5', 'dim7']) },
@@ -158,6 +225,10 @@ export const MODES = [
     subtitle: '음 이름 맞히기', next: () => noteQ() },
   { id: 'note-multi', tier: 't3', icon: '🧩', title: '동시 4음',
     subtitle: '울린 4개 음 모두 찾기', next: () => multiQ() },
+  { id: 'chord-func', tier: 't3', icon: '🎚️', title: '코드 기능',
+    subtitle: '조성 안 I·ii·IV·V·vi', next: () => chordFuncQ() },
+  { id: 'root-find', tier: 't3', icon: '⚓', title: '근음 찾기',
+    subtitle: '화음(전위 포함)의 근음', next: () => rootQ() },
 
   { id: 'scale', tier: 't4', icon: '📈', title: '음계 · 선법',
     subtitle: '장·단·선법 구분', next: () => scaleQ(['major', 'minor', 'dorian', 'mixolydian', 'harmonic', 'pentaMin']) },
