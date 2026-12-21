@@ -68,6 +68,7 @@ function startStage(id) {
 const HINTS = {
   choices: '들은 소리를 고르세요',
   sequence: '들은 순서대로 건반을 누르세요',
+  rhythm: '틱 4번 뒤에 나오는 한 마디에서, 소리 난 칸을 누르세요',
 };
 
 function renderQuizShell() {
@@ -131,6 +132,7 @@ function loadQuestion() {
   area.innerHTML = '';
 
   if (q.answerType === 'choices') buildChoices(area, q);
+  else if (q.answerType === 'rhythm') buildRhythm(area, q);
   else buildPiano(area, q);
 
   setTimeout(() => q.play(), 250);
@@ -203,6 +205,65 @@ function submitPiano(q) {
   session.piano.clear('selected');
   session.piano.highlight(q.correctSeq, 'correct');
   reveal(ok, q.correctSeq.map(x => noteName(x, settings.style, false)).join(' → '));
+}
+
+// ── 리듬 칸 ─────────────────────────────────────────────
+// 박마다 묶인 칸을 눌러 소리 난 자리를 표시한다 (칸 글자 = 세는 말)
+function buildRhythm(area, q) {
+  const grid = document.createElement('div');
+  grid.className = 'rhythm';
+  const cells = [];
+  for (let b = 0; b < q.pattern.length / q.perBeat; b++) {
+    const beat = document.createElement('div');
+    beat.className = 'beat';
+    for (let i = 0; i < q.perBeat; i++) {
+      const c = document.createElement('button');
+      c.className = 'cell' + (i === 0 ? ' down' : '');
+      c.textContent = i === 0 ? b + 1 : q.labels[i];
+      c.addEventListener('click', () => {
+        if (session.revealed) return;
+        c.classList.toggle('on');
+        refresh();
+      });
+      beat.appendChild(c);
+      cells.push(c);
+    }
+    grid.appendChild(beat);
+  }
+  area.appendChild(grid);
+
+  const bar = document.createElement('div');
+  bar.className = 'piano-bar';
+  bar.innerHTML = `<div class="sel" id="sel"></div>
+    <div class="pb-btns">
+      <button class="ghost" id="clearSel">지우기</button>
+      <button class="submit" id="submit" disabled>확인</button>
+    </div>`;
+  area.appendChild(bar);
+
+  const picked = () => cells.map(c => c.classList.contains('on'));
+  function refresh() {
+    const n = picked().filter(Boolean).length;
+    document.getElementById('sel').textContent = `선택 ${n}칸`;
+    document.getElementById('submit').disabled = n === 0;
+  }
+  document.getElementById('clearSel').addEventListener('click', () => {
+    if (session.revealed) return;
+    cells.forEach(c => c.classList.remove('on')); refresh();
+  });
+  document.getElementById('submit').addEventListener('click', () => {
+    if (session.revealed) return;
+    const mine = picked();
+    const ok = mine.every((on, i) => on === Boolean(q.pattern[i]));
+    cells.forEach((c, i) => {
+      c.disabled = true;
+      if (q.pattern[i]) c.classList.add('correct');      // 실제로 소리 난 칸
+      else if (mine[i]) c.classList.add('wrong');        // 잘못 누른 칸
+    });
+    document.getElementById('submit').disabled = true;
+    reveal(ok, q.reveal);
+  });
+  refresh();
 }
 
 // ── 채점 & 피드백 ──────────────────────────────────────

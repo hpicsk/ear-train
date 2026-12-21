@@ -3,7 +3,7 @@ import {
   INTERVALS, INTERVAL_BY_SEMITONE, CHORDS, SCALES,
   PROGRESSIONS, diatonicTriad,
 } from './theory.js';
-import { playChord, playSequence, playProgression } from './audio.js';
+import { playChord, playSequence, playProgression, playRhythm } from './audio.js';
 
 const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
@@ -155,6 +155,52 @@ function chordFuncQ() {
   };
 }
 
+// ── 리듬 받아쓰기 (4/4 한 마디, 소리 나는 칸 찾기) ──────
+// 한 박을 칸(perBeat)으로 쪼개고, 박마다 "셀"(칸별 0/1)을 뽑아 이어 붙인다.
+// cells: 그 단계에서 쓸 수 있는 기본 셀, focus: 그 단계가 새로 가르치는 셀(문제마다 1개 이상).
+const RHYTHM_LEVELS = {
+  basic: {            // 4분·8분 (8분음표 칸)
+    perBeat: 2, bpm: 84,
+    cells: [[1, 0], [0, 0]],
+    focus: [[1, 1]],
+  },
+  sixteenth: {        // 16분 (모든 박이 정박에서 시작)
+    perBeat: 4, bpm: 72,
+    cells: [[1, 0, 0, 0], [1, 0, 1, 0], [0, 0, 0, 0]],
+    focus: [[1, 1, 1, 1], [1, 0, 1, 1], [1, 1, 1, 0], [1, 1, 0, 0]],
+  },
+  syncop: {           // 당김음 (정박이 비거나 엇박에 걸리는 셀)
+    perBeat: 4, bpm: 72,
+    cells: [[1, 0, 0, 0], [1, 0, 1, 0], [0, 0, 0, 0]],
+    focus: [[1, 0, 0, 1], [0, 0, 1, 0], [0, 0, 1, 1], [1, 1, 0, 1]],
+  },
+};
+const COUNT_LABELS = { 2: ['', '&'], 4: ['', 'e', '&', 'a'] };
+const BEATS = 4;
+
+function rhythmQ(level) {
+  const { perBeat, bpm, cells, focus } = RHYTHM_LEVELS[level];
+  const pool = [...cells, ...focus];
+  let beats;
+  do {
+    beats = Array.from({ length: BEATS }, () => pick(pool));
+  } while (
+    !beats[0][0] ||                                   // 첫 박 정박은 항상 소리 (시작 기준)
+    !beats.some(b => focus.includes(b)) ||            // 이 단계의 핵심 셀 1개 이상
+    beats.flat().filter(Boolean).length < 3           // 너무 빈 리듬 제외
+  );
+  const pattern = beats.flat();
+  const play = () => playRhythm(pattern, { beatDur: 60 / bpm, perBeat, countIn: BEATS });
+  // 정답 표기: 세는 말(1 e & a), 소리 없는 칸은 ·
+  const reveal = beats.map((b, bi) =>
+    b.map((on, i) => on ? (i === 0 ? String(bi + 1) : COUNT_LABELS[perBeat][i]) : '·').join(' ')
+  ).join('  |  ');
+  return {
+    answerType: 'rhythm', play, playAnswer: play,
+    pattern, perBeat, labels: COUNT_LABELS[perBeat], reveal,
+  };
+}
+
 // ── 과목 ────────────────────────────────────────────────
 // 과목 하나 = 듣기 능력 하나. 난이도는 과목 안의 "단계"로만 나눈다.
 // (같은 능력을 묻는 연습을 카드로 따로 두지 않는다.)
@@ -202,6 +248,16 @@ export const SUBJECTS = [
         next: () => chordFuncQ() },
       { id: 'progression', name: '진행', desc: '화음 3~4개의 흐름',
         next: () => progressionQ() },
+    ] },
+
+  { id: 'rhythm', icon: '🥁', title: '리듬', subtitle: '한 마디 리듬 받아쓰기',
+    stages: [
+      { id: 'rhythm-basic', name: '기초', desc: '4분·8분음표',
+        next: () => rhythmQ('basic') },
+      { id: 'rhythm-16', name: '16분', desc: '16분음표가 섞인 리듬',
+        next: () => rhythmQ('sixteenth') },
+      { id: 'rhythm-syncop', name: '당김음', desc: '엇박·점리듬',
+        next: () => rhythmQ('syncop') },
     ] },
 
   { id: 'melody', icon: '✍️', title: '멜로디 받아쓰기', subtitle: '들은 선율을 건반으로',

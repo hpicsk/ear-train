@@ -130,6 +130,21 @@ button { font-family: inherit; cursor: pointer; color: inherit; border: none; ba
 .key.wrong.black { background: linear-gradient(#e0555f, #b03038) !important; }
 .key:disabled { cursor: default; }
 
+/* ── 리듬 칸 ── */
+.rhythm { display: flex; gap: 10px; width: 100%; }
+.beat { flex: 1; display: flex; gap: 3px; min-width: 0; }
+.cell {
+  flex: 1; min-width: 0; height: 64px; border-radius: 8px; padding: 0;
+  background: var(--panel); border: 1px solid var(--line);
+  color: var(--muted); font-size: 13px; font-weight: 700; transition: background .08s, border-color .08s;
+}
+.cell.down { border-color: #454b5c; color: var(--text); }
+.cell:hover:not(:disabled) { border-color: var(--accent); }
+.cell.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cell:disabled { cursor: default; }
+.cell.correct { background: rgba(46,204,113,.28); border-color: var(--ok); color: #7be6a8; }
+.cell.wrong { background: rgba(255,85,102,.28); border-color: var(--no); color: #ff9aa6; }
+
 .piano-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
 .sel { font-size: 14px; color: var(--muted); font-weight: 600; }
 .pb-btns { display: flex; gap: 10px; }
@@ -158,4 +173,7 @@ button { font-family: inherit; cursor: pointer; color: inherit; border: none; ba
 @media (max-width: 480px) {
   .play-btn { width: 84px; height: 84px; font-size: 30px; }
   .piano { height: 160px; }
+  .rhythm { gap: 6px; }
+  .beat { gap: 2px; }
+  .cell { height: 56px; font-size: 11px; border-radius: 6px; }
 }
