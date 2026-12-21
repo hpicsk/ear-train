@@ -1,5 +1,5 @@
 // 메인 SPA 컨트롤러
-import { TIERS, MODES, getMode } from './modes.js';
+import { SUBJECTS, findStage } from './modes.js';
 import { createPiano } from './piano.js';
 import { noteName } from './theory.js';
 import { unlock } from './audio.js';
@@ -19,17 +19,25 @@ let session = null;
 // ── 홈 화면 ─────────────────────────────────────────────
 function renderHome() {
   session = null;
-  const tiers = TIERS.map(t => {
-    const cards = MODES.filter(m => m.tier === t.id).map(m => {
-      const best = stats[m.id]?.best || 0;
-      return `<button class="card" data-mode="${m.id}">
-        <span class="card-icon">${m.icon}</span>
-        <span class="card-title">${m.title}</span>
-        <span class="card-sub">${m.subtitle}</span>
-        <span class="card-best">${best ? '최고 연속 ' + best : '&nbsp;'}</span>
+  const subjects = SUBJECTS.map((sub, i) => {
+    const stages = sub.stages.map(st => {
+      const best = stats[st.id]?.best || 0;
+      return `<button class="stage-btn" data-stage="${st.id}">
+        <span class="stage-name">${st.name}</span>
+        <span class="stage-desc">${st.desc}</span>
+        <span class="stage-best">${best ? '최고 연속 ' + best : '&nbsp;'}</span>
       </button>`;
     }).join('');
-    return `<section class="tier"><h2 class="tier-name">${t.name}</h2><div class="grid">${cards}</div></section>`;
+    return `<section class="subject">
+      <div class="subj-head">
+        <span class="subj-icon">${sub.icon}</span>
+        <div>
+          <h2 class="subj-title">${i + 1}. ${sub.title}</h2>
+          <p class="subj-sub">${sub.subtitle}</p>
+        </div>
+      </div>
+      <div class="stages">${stages}</div>
+    </section>`;
   }).join('');
 
   root.innerHTML = `
@@ -37,11 +45,11 @@ function renderHome() {
       <h1>청음 연습</h1>
       <button class="toggle" id="styleToggle">${settings.style === 'solfege' ? '도레미' : 'ABC'}</button>
     </header>
-    ${tiers}
-    <footer class="foot">듣고 → 맞히고 → 바로 다음. 매일 조금씩.</footer>`;
+    ${subjects}
+    <footer class="foot">과목 ${SUBJECTS.length}개 · 위에서부터 순서대로. 듣고 → 맞히고 → 바로 다음.</footer>`;
 
-  root.querySelectorAll('.card').forEach(b =>
-    b.addEventListener('click', () => startMode(b.dataset.mode)));
+  root.querySelectorAll('.stage-btn').forEach(b =>
+    b.addEventListener('click', () => startStage(b.dataset.stage)));
   document.getElementById('styleToggle').addEventListener('click', () => {
     settings.style = settings.style === 'solfege' ? 'letter' : 'solfege';
     save(); renderHome();
@@ -49,29 +57,34 @@ function renderHome() {
 }
 
 // ── 퀴즈 시작 ───────────────────────────────────────────
-function startMode(id) {
+function startStage(id) {
   unlock(); // 사용자 제스처에서 오디오 활성화
-  const mode = getMode(id);
-  session = { mode, streak: 0, correct: 0, total: 0 };
+  const { subject, stage } = findStage(id);
+  session = { subject, stage, streak: 0, correct: 0, total: 0 };
   renderQuizShell();
   loadQuestion();
 }
 
 const HINTS = {
   choices: '들은 소리를 고르세요',
-  note: '들은 음을 건반에서 누르세요',
-  chord: '동시에 울린 음을 모두 누르세요',
   sequence: '들은 순서대로 건반을 누르세요',
 };
 
 function renderQuizShell() {
-  const m = session.mode;
+  const { subject, stage } = session;
+  // 단계가 여럿인 과목은 퀴즈 화면에서 바로 단계를 바꿀 수 있다
+  const tabs = subject.stages.length > 1
+    ? `<nav class="stage-tabs">${subject.stages.map(st =>
+        `<button class="stage-tab${st.id === stage.id ? ' active' : ''}" data-stage="${st.id}">${st.name}</button>`
+      ).join('')}</nav>`
+    : '';
   root.innerHTML = `
     <header class="topbar">
       <button class="back" id="back">←</button>
-      <div class="mode-name">${m.icon} ${m.title}</div>
+      <div class="mode-name">${subject.icon} ${subject.title}</div>
       <div class="scorebox" id="scorebox"></div>
     </header>
+    ${tabs}
     <main class="stage">
       <div class="prompt">
         <button class="play-btn" id="play">▶</button>
@@ -89,6 +102,8 @@ function renderQuizShell() {
       </div>
     </main>`;
   document.getElementById('back').addEventListener('click', renderHome);
+  root.querySelectorAll('.stage-tab').forEach(b =>
+    b.addEventListener('click', () => { if (b.dataset.stage !== stage.id) startStage(b.dataset.stage); }));
   document.getElementById('play').addEventListener('click', () => session.q?.play());
   document.getElementById('replay').addEventListener('click', () => session.q?.play());
   document.getElementById('next').addEventListener('click', loadQuestion);
@@ -104,7 +119,7 @@ function updateScore() {
 
 // ── 문제 로드 ───────────────────────────────────────────
 function loadQuestion() {
-  const q = session.mode.next();
+  const q = session.stage.next();
   session.q = q;
   session.revealed = false;
   session.selected = [];
@@ -152,72 +167,42 @@ function buildPiano(area, q) {
   session.piano = piano;
   area.appendChild(piano.el);
 
-  if (q.answerType === 'chord' || q.answerType === 'sequence') {
-    const bar = document.createElement('div');
-    bar.className = 'piano-bar';
-    bar.innerHTML = `<div class="sel" id="sel"></div>
-      <div class="pb-btns">
-        <button class="ghost" id="clearSel">지우기</button>
-        <button class="submit" id="submit" disabled>확인</button>
-      </div>`;
-    area.appendChild(bar);
-    document.getElementById('clearSel').addEventListener('click', () => {
-      session.selected = []; piano.setSelected([]); refreshSel(q);
-    });
-    document.getElementById('submit').addEventListener('click', () => submitPiano(q));
-    refreshSel(q);
-  }
+  const bar = document.createElement('div');
+  bar.className = 'piano-bar';
+  bar.innerHTML = `<div class="sel" id="sel"></div>
+    <div class="pb-btns">
+      <button class="ghost" id="clearSel">지우기</button>
+      <button class="submit" id="submit" disabled>확인</button>
+    </div>`;
+  area.appendChild(bar);
+  document.getElementById('clearSel').addEventListener('click', () => {
+    session.selected = []; piano.setSelected([]); refreshSel(q);
+  });
+  document.getElementById('submit').addEventListener('click', () => submitPiano(q));
+  refreshSel(q);
 }
 
 function handleKey(m, q) {
   if (session.revealed) return;
-  if (q.answerType === 'note') {
-    const ok = m === q.correctMidi;
-    session.piano.setEnabled(false);
-    session.piano.highlight([q.correctMidi], 'correct');
-    if (!ok) session.piano.highlight([m], 'wrong');
-    reveal(ok, noteName(q.correctMidi, settings.style));
-  } else if (q.answerType === 'chord') {
-    const i = session.selected.indexOf(m);
-    if (i >= 0) session.selected.splice(i, 1);
-    else if (session.selected.length < q.count) session.selected.push(m);
-    session.piano.setSelected(session.selected);
-    refreshSel(q);
-  } else if (q.answerType === 'sequence') {
-    session.selected.push(m);
-    session.piano.setSelected(session.selected);
-    refreshSel(q);
-  }
+  session.selected.push(m);
+  session.piano.setSelected(session.selected);
+  refreshSel(q);
 }
 
 function refreshSel(q) {
-  const sel = document.getElementById('sel');
   const names = session.selected.map(x => noteName(x, settings.style, false));
-  if (q.answerType === 'chord') {
-    sel.textContent = `선택 ${session.selected.length}/${q.count}` + (names.length ? ` · ${[...names].sort().join(' ')}` : '');
-    document.getElementById('submit').disabled = session.selected.length !== q.count;
-  } else {
-    sel.textContent = `입력 (${q.correctSeq.length}음): ${names.join(' → ') || '—'}`;
-    document.getElementById('submit').disabled = session.selected.length !== q.correctSeq.length;
-  }
+  document.getElementById('sel').textContent =
+    `입력 (${q.correctSeq.length}음): ${names.join(' → ') || '—'}`;
+  document.getElementById('submit').disabled = session.selected.length !== q.correctSeq.length;
 }
 
 function submitPiano(q) {
-  let ok, target;
-  if (q.answerType === 'chord') {
-    const a = [...session.selected].sort((x, y) => x - y);
-    ok = a.length === q.correctSet.length && a.every((v, i) => v === q.correctSet[i]);
-    target = q.correctSet;
-  } else {
-    ok = session.selected.length === q.correctSeq.length &&
-      session.selected.every((v, i) => v === q.correctSeq[i]);
-    target = q.correctSeq;
-  }
+  const ok = session.selected.length === q.correctSeq.length &&
+    session.selected.every((v, i) => v === q.correctSeq[i]);
   session.piano.setEnabled(false);
   session.piano.clear('selected');
-  session.piano.highlight(target, 'correct');
-  const revealText = target.map(x => noteName(x, settings.style, false)).join(q.answerType === 'sequence' ? ' → ' : ' ');
-  reveal(ok, revealText);
+  session.piano.highlight(q.correctSeq, 'correct');
+  reveal(ok, q.correctSeq.map(x => noteName(x, settings.style, false)).join(' → '));
 }
 
 // ── 채점 & 피드백 ──────────────────────────────────────
@@ -226,10 +211,10 @@ function reveal(ok, text) {
   const s = session;
   s.total++;
   if (ok) { s.correct++; s.streak++; } else { s.streak = 0; }
-  const st = stats[s.mode.id] || { best: 0, plays: 0 };
+  const st = stats[s.stage.id] || { best: 0, plays: 0 };
   st.best = Math.max(st.best, s.streak);
   st.plays++;
-  stats[s.mode.id] = st;
+  stats[s.stage.id] = st;
   save();
   updateScore();
 
